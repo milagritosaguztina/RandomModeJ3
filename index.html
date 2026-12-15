@@ -1,0 +1,89 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>El Baúl Freestyle</title>
+<meta name="claude:search" content="Juego online de batalla de freestyle por salas. Dos competidores deslizan el dedo sobre un baúl para sacar objetos con fotos reales y luego hay una ronda de imágenes.">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f1edfb;--card:#fff;--ink:#1c1238;--hot:#d91e5b;--gold:#ffc62e;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#160d2e;--card:#261949;--ink:#f4efff;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#160d2e;--card:#261949;--ink:#f4efff;color-scheme:dark}
+*{box-sizing:inherit}body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:16px;text-align:center}
+h1,h2{font-family:Bungee,Impact,sans-serif;font-weight:400;margin:8px 0}
+input,button{font:inherit;padding:12px;border-radius:12px;border:2px solid var(--ink);width:100%;margin:5px 0;background:var(--card);color:var(--ink)}
+button{background:var(--hot);color:#fff;border:0;font-weight:700}button:disabled{opacity:.4}
+button.p{background:var(--card);color:var(--ink);border:2px solid transparent}button.on{border-color:var(--hot)}
+.g{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.g figure{margin:0;background:var(--card);border-radius:10px;padding:4px;font-size:12px;overflow:hidden}
+.g img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}
+#chest{touch-action:none;user-select:none;width:220px;height:170px;margin:12px auto;position:relative;cursor:grab}
+.lid,.box{position:absolute;left:0;right:0;background:linear-gradient(#a8652c,#70391a);border:6px solid var(--gold)}
+.lid{top:10px;height:66px;border-radius:70px 70px 6px 6px;transform-origin:top;transition:.2s}.box{top:76px;height:90px;border-radius:6px 6px 16px 16px}
+.box:after{content:"";position:absolute;left:88px;top:-10px;width:32px;height:38px;background:var(--gold);border-radius:8px}
+#chest.open .lid{transform:translateY(-22px) scaleY(.7)}
+#pop{width:200px;height:200px;object-fit:cover;border-radius:16px;border:4px solid var(--gold)}
+.r img{width:100%;border-radius:14px;margin:6px 0;display:block}
+[hidden]{display:none!important}
+.g img,#pop{object-fit:contain!important;background:#fff}
+</style></head><body><main id="app">Cargando…</main>
+<template id="imgs"><div class="r"><img alt="Imagen 1 de la ronda" src="/r1.jpg"><img alt="Imagen 2 de la ronda" src="/r2.jpg"></div></template>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const app=document.getElementById('app'),io_=io();
+const h=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let me,info;try{me=sessionStorage.pid;info=JSON.parse(sessionStorage.info||'null')}catch(e){}
+if(!me){me=Math.random().toString(36).slice(2,10);try{sessionStorage.pid=me}catch(e){}}
+let room,sel=[],msg='',key='';
+function enter(d){io_.emit('enter',d,err=>{if(err){msg=err;room=info=null;key='';return render()}
+ msg='';info={...d,create:false};try{sessionStorage.info=JSON.stringify(info)}catch(e){}})}
+// al reconectar, vuelve a la sala (el creador la recrea si el servidor se reinició)
+io_.on('connect',()=>{if(info)enter({...info,create:room?room.host===me:false})});
+io_.on('state',s=>{room=s;render()});
+function render(){
+ if(!room){
+  if(key==='home'+msg)return;key='home'+msg;
+  app.innerHTML=`<h1>El Baúl Freestyle</h1><input id="n" placeholder="Tu nombre" maxlength="20"><input id="c" placeholder="Nombre de la sala" maxlength="30"><button id="mk">Crear sala</button><button id="jn">Entrar a la sala</button><p>${h(msg)}</p>`;
+  const go=create=>enter({name:n.value,room:c.value,pid:me,create});
+  mk.onclick=()=>go(true);jn.onclick=()=>go(false);return}
+ const host=room.host===me,name=id=>h(room.players.find(p=>p.id===id)?.name||'?'),obj=id=>room.objs.find(o=>o.id===id);
+ const vs=()=>`${name(room.pair[0])} vs ${name(room.pair[1])}`;
+ if(room.phase==='lobby'){
+  key='';
+  app.innerHTML=`<h2>${h(room.title)}</h2><p>${host?'Elige 2 competidores':'Espera a que el creador inicie'}</p>`+
+  room.players.map(p=>`<button class="p ${sel.includes(p.id)?'on':''}" data-p="${h(p.id)}" ${host?'':'disabled'}>${h(p.name)}${p.id===me?' (tú)':''}</button>`).join('')+
+  (host?`<h2>Objetos (${room.objs.length})</h2><input type="file" id="f" accept="image/*" multiple aria-label="Subir fotos de objetos"><div class="g">${room.objs.map(o=>`<figure><img alt="" src="${h(o.url)}">${h(o.name)}<button data-x="${h(o.id)}">Quitar</button></figure>`).join('')}</div><button id="go" ${sel.length===2&&room.objs.length?'':'disabled'}>Iniciar batalla</button>`:'');
+  app.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const i=b.dataset.p;sel=sel.includes(i)?sel.filter(x=>x!==i):[...sel,i].slice(-2);render()});
+  app.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>io_.emit('del',b.dataset.x));
+  if(host){f.onchange=upload;go.onclick=()=>io_.emit('start',sel)}
+ }else if(room.phase==='chest'){
+  const k='chest'+room.pair;
+  if(key!==k){key=k;
+   app.innerHTML=`<h2>${vs()}</h2><p>${room.pair.includes(me)?'Desliza el dedo sobre el baúl':'Mira lo que sacan'}</p><div id="chest" role="button" tabindex="0" aria-label="Baúl de objetos"><div class="lid"></div><div class="box"></div></div><p id="cd" aria-live="polite"></p><div id="out"></div>${host?`<button id="nx">${room.special?'Siguiente ronda':'Terminar batalla'}</button>`:''}`;
+   if(host)nx.onclick=()=>io_.emit('next');
+   let p;chest.onpointerdown=e=>{p=[e.clientX,e.clientY];chest.setPointerCapture(e.pointerId)};
+   chest.onpointermove=e=>{if(p&&Math.hypot(e.clientX-p[0],e.clientY-p[1])>60){p=null;if(room.pair.includes(me))io_.emit('draw')}};
+   chest.onpointerup=()=>p=null;chest.onkeydown=e=>{if(e.key==='Enter')io_.emit('draw')};
+  }
+  const [last,...rest]=room.draws,top=last&&obj(last.o),out=document.getElementById('out');
+  const seq=last?last.n:0;if(out.dataset.n==seq)return;out.dataset.n=seq;if(last&&last.by===me)cool();
+  if(top){chest.classList.add('open');setTimeout(()=>document.getElementById('chest')?.classList.remove('open'),500);navigator.vibrate?.(40)}
+  out.innerHTML=top?`<img id="pop" alt="" src="${h(top.url)}"><h2>${h(top.name)}</h2><p>Lo sacó ${name(last.by)}</p><div class="g">${rest.map(d=>{const o=obj(d.o);return o?`<figure><img alt="" src="${h(o.url)}">${name(d.by)}</figure>`:''}).join('')}</div>`:'<p>El baúl está cerrado.</p>';
+ }else{
+  if(key==='round')return;key='round';
+  app.innerHTML=`<h2>Ronda de imágenes</h2><p>${vs()}</p>`+imgs.innerHTML+(host?'<button id="bk">Nueva batalla</button>':'');
+  if(host)bk.onclick=()=>io_.emit('again');
+ }
+}
+function cool(){let t=3;const el=()=>document.getElementById('cd');clearInterval(cool.i);
+ const tick=()=>{if(el())el().textContent=t>0?`Espera ${t} s`:'¡Desliza!';if(t--<=0)clearInterval(cool.i)};tick();cool.i=setInterval(tick,1000)}
+async function upload(e){
+ for(const file of e.target.files){
+  try{const b=await createImageBitmap(file),c=document.createElement('canvas'),m=Math.min(b.width,b.height);
+   c.width=c.height=400;c.getContext('2d').drawImage(b,(b.width-m)/2,(b.height-m)/2,m,m,0,0,400,400);
+   const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.75));
+   io_.emit('add',{name:file.name.replace(/\.[^.]+$/,''),data:await blob.arrayBuffer()});
+  }catch(x){alert('No se pudo subir una foto.')}
+ }
+}
+render();
+</script></body></html>
