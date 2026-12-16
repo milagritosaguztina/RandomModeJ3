@@ -1,20 +1,19 @@
 const express=require('express'),http=require('http'),fs=require('fs'),path=require('path');
 const app=express(),srv=http.createServer(app),io=require('socket.io')(srv,{maxHttpBufferSize:2e6});
-const SPECIAL='emi vs lobo', rooms=new Map();
-// Objetos fijos: archivos "obj-Nombre.jpg" junto a server.js
-const fixed=fs.readdirSync(__dirname).filter(f=>/^obj-.+\.(jpe?g|png|webp)$/i.test(f));
+const rooms=new Map(),ls=re=>fs.readdirSync(__dirname).filter(f=>re.test(f));
+// Objetos fijos: "obj-Nombre.jpg" (salas normales y Emi vs Lobo) y "bk-Nombre.jpg" (Billzo vs Kojiro)
+const emi=ls(/^obj-.+\.(jpe?g|png|webp)$/i),bil=ls(/^bk-.+\.(jpe?g|png|webp)$/i);
+const CFG={'emi vs lobo':{imgs:['/f/r1.jpg','/f/r2.jpg'],files:emi},'billzo vs kojiro':{imgs:['/f/b1.jpg','/f/b2.jpg'],files:bil}};
+const OK=new Set([...emi,...bil,'r1.jpg','r2.jpg','b1.jpg','b2.jpg']);
 const norm=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase().slice(0,30);
-const file=f=>(req,res)=>res.sendFile(path.join(__dirname,f));
-app.get('/',file('index.html'));
-app.get('/r1.jpg',file('r1.jpg'));
-app.get('/r2.jpg',file('r2.jpg'));
-app.get('/fijo/:i',(req,res)=>fixed[req.params.i]?file(fixed[req.params.i])(req,res):res.sendStatus(404));
+app.get('/',(q,s)=>s.sendFile(path.join(__dirname,'index.html')));
+app.get('/f/:name',(q,s)=>OK.has(q.params.name)?s.sendFile(path.join(__dirname,q.params.name)):s.sendStatus(404));
 app.get('/obj/:room/:id',(req,res)=>{
   const o=rooms.get(req.params.room)?.objs.find(o=>o.id===req.params.id);
   o?.data?res.type('jpg').send(o.data):res.sendStatus(404);
 });
-const send=(k)=>{const r=rooms.get(k);if(!r)return;
-  io.to(k).emit('state',{key:k,title:r.title,host:r.host,players:r.players,phase:r.phase,pair:r.pair,draws:r.draws,special:k===SPECIAL,
+const send=k=>{const r=rooms.get(k);if(!r)return;
+  io.to(k).emit('state',{key:k,title:r.title,host:r.host,players:r.players,phase:r.phase,pair:r.pair,draws:r.draws,imgs:r.imgs,
     objs:r.objs.map(o=>({id:o.id,name:o.name,url:o.url}))});};
 io.on('connection',s=>{
   let k,me;
@@ -25,8 +24,9 @@ io.on('connection',s=>{
     let r=rooms.get(key);
     if(d.create){
       if(r&&r.host!==d.pid)return cb('Ya existe una sala con ese nombre.');
-      if(!r){r={title:String(d.room).trim().slice(0,30),host:d.pid,players:[],phase:'lobby',pair:[],draws:[],
-        objs:fixed.map((f,i)=>({id:'f'+i,name:f.slice(4).replace(/\.\w+$/,''),url:'/fijo/'+i}))};rooms.set(key,r);}
+      if(!r){const c=CFG[key]||{imgs:null,files:emi};
+        r={title:String(d.room).trim().slice(0,30),host:d.pid,players:[],phase:'lobby',pair:[],draws:[],imgs:c.imgs,
+        objs:c.files.map((f,i)=>({id:'f'+i,name:f.replace(/^(obj|bk)-/,'').replace(/\.\w+$/,''),url:'/f/'+encodeURIComponent(f)}))};rooms.set(key,r);}
     }
     if(!r)return cb('Esa sala no existe.');
     k=key;me=String(d.pid);s.join(k);
@@ -38,7 +38,7 @@ io.on('connection',s=>{
   on('start',true,(r,pair)=>{
     if(r.phase==='lobby'&&r.objs.length&&Array.isArray(pair)&&new Set(pair).size===2&&pair.every(i=>r.players.some(p=>p.id===i))){r.pair=pair;r.draws=[];r.last={};r.phase='chest';}
   });
-  on('next',true,r=>{if(r.phase==='chest')r.phase=k===SPECIAL?'round':'lobby';});
+  on('next',true,r=>{if(r.phase==='chest')r.phase=r.imgs?'round':'lobby';});
   on('again',true,r=>{r.phase='lobby';});
   on('draw',false,r=>{
     if(r.phase!=='chest'||!r.pair.includes(me)||Date.now()-((r.last||={})[me]||0)<3000)return;

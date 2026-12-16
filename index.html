@@ -26,7 +26,7 @@ button.p{background:var(--card);color:var(--ink);border:2px solid transparent}bu
 [hidden]{display:none!important}
 .g img,#pop{object-fit:contain!important;background:#fff}
 </style></head><body><main id="app">Cargando…</main>
-<template id="imgs"><div class="r"><img alt="Imagen 1 de la ronda" src="/r1.jpg"><img alt="Imagen 2 de la ronda" src="/r2.jpg"></div></template>
+
 <script src="/socket.io/socket.io.js"></script>
 <script>
 const app=document.getElementById('app'),io_=io();
@@ -58,7 +58,7 @@ function render(){
  }else if(room.phase==='chest'){
   const k='chest'+room.pair;
   if(key!==k){key=k;
-   app.innerHTML=`<h2>${vs()}</h2><p>${room.pair.includes(me)?'Desliza el dedo sobre el baúl':'Mira lo que sacan'}</p><div id="chest" role="button" tabindex="0" aria-label="Baúl de objetos"><div class="lid"></div><div class="box"></div></div><p id="cd" aria-live="polite"></p><div id="out"></div>${host?`<button id="nx">${room.special?'Siguiente ronda':'Terminar batalla'}</button>`:''}`;
+   app.innerHTML=`<h2>${vs()}</h2><p>${room.pair.includes(me)?'Desliza el dedo sobre el baúl':'Mira lo que sacan'}</p><div id="chest" role="button" tabindex="0" aria-label="Baúl de objetos"><div class="lid"></div><div class="box"></div></div><p id="cd" aria-live="polite"></p><div id="out"></div>${host?`<button id="nx">${room.imgs?'Siguiente ronda':'Terminar batalla'}</button>`:''}`;
    if(host)nx.onclick=()=>io_.emit('next');
    let p;chest.onpointerdown=e=>{p=[e.clientX,e.clientY];chest.setPointerCapture(e.pointerId)};
    chest.onpointermove=e=>{if(p&&Math.hypot(e.clientX-p[0],e.clientY-p[1])>60){p=null;if(room.pair.includes(me))io_.emit('draw')}};
@@ -70,7 +70,7 @@ function render(){
   out.innerHTML=top?`<img id="pop" alt="" src="${h(top.url)}"><h2>${h(top.name)}</h2><p>Lo sacó ${name(last.by)}</p><div class="g">${rest.map(d=>{const o=obj(d.o);return o?`<figure><img alt="" src="${h(o.url)}">${name(d.by)}</figure>`:''}).join('')}</div>`:'<p>El baúl está cerrado.</p>';
  }else{
   if(key==='round')return;key='round';
-  app.innerHTML=`<h2>Ronda de imágenes</h2><p>${vs()}</p>`+imgs.innerHTML+(host?'<button id="bk">Nueva batalla</button>':'');
+  app.innerHTML=`<h2>Ronda de imágenes</h2><p>${vs()}</p>`+'<div class="r">'+(room.imgs||[]).map(u=>`<img alt="Imagen de la ronda" src="${h(u)}">`).join('')+'</div>'+(host?'<button id="bk">Nueva batalla</button>':'');
   if(host)bk.onclick=()=>io_.emit('again');
  }
 }
